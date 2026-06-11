@@ -1,0 +1,7 @@
+Completed Date;Type;Description;Amount;Account Currency;Rate;Foreign Amount;Foreign Currency;Balance;Related Entity ID
+05-06-2022 12:37:32;Card Payment;Card 9979 : SumUp  *Toast of Harrogat,Morley,GBR;-0.00038;BTC;;;;0.00206;
+25-06-2022 11:44:21;ATM Withdrawal;Card 9979 : Optica Xtravisao,QUARTEIRA,PRT;-0.024936;BTC;;;;0.028634;
+25-06-2022 11:44:21;Fee;Transaction Fee;-0.000388;BTC;;;;0.028246;
+25-06-2022 11:16:07;Money Received;Crypto Transfer;0.17;BTC;;;;0.18357;
+19-06-2022 12:49:53;X-Account;From Savings;0.03;BTC;1;0.03;BTC;0.030109;
+01-09-2022 10:13:20;Exchange;Bought BTC with WXT;0.014741;BTC;0.0000002881;51164.9042;WXT;0.025119;

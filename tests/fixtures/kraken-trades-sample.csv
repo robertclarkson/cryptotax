@@ -1,0 +1,4 @@
+"txid","ordertxid","pair","time","type","ordertype","price","cost","fee","vol","margin","misc","ledgers"
+"TSTAAA-AAAAA-111111","OAAAAA-AAAAA-111111","XXBTZUSD","2023-05-10 03:15:22.1234","buy","limit","28000.0","2800.00","7.28","0.1","0","","L1"
+"TSTBBB-BBBBB-222222","OBBBBB-BBBBB-222222","SOLNZD","2023-06-12 21:45:10.0000","buy","market","35.5","355.00","0.92","10","0","","L2"
+"TSTCCC-CCCCC-333333","OCCCCC-CCCCC-333333","ETHXBT","2023-07-01 11:00:00.0000","buy","limit","0.055","0.11","0.000286","2","0","","L3"

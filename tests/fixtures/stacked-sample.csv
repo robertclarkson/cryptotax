@@ -1,0 +1,3 @@
+Date,Reference,Type,Sent Amount,Sent Currency,Received Amount,Received Currency,Fee Amount,Fee Currency,Payment Method,Payment Bank Account,Deposit Reference,Deposit Bank Account,Paid,Paid Out
+2026-06-04 16:08:54,TX1V8YO,Buy,10,NZD,0.00008843,BTC,0.30000000000000004,NZD,Akahu,12-3030-0707887-00,,,2026-06-04 16:09:01,2026-06-04 16:09:07
+2026-05-29 11:51:24,TXOA2M7,Sell,0.001,BTC,150.00,NZD,0.00001,BTC,Lightning,,BDG9UA9,12-3030-0707887-00,2026-05-29 11:51:46,2026-05-29 14:16:07
