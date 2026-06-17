@@ -1,4 +1,5 @@
 import { parse } from "csv-parse/sync";
+import { parseCoinCorner } from "./coincorner";
 import { parseEasyCrypto } from "./easycrypto";
 import { parseKraken } from "./kraken";
 import { parseStacked } from "./stacked";
@@ -6,7 +7,8 @@ import { parseWirex } from "./wirex";
 import { parseXapo } from "./xapo";
 import type { ParseResult } from "./types";
 
-export type ImportSource = "easycrypto" | "kraken" | "stacked" | "xapo" | "wirex";
+// "binance" comes from the API sync, not CSV upload
+export type ImportSource = "easycrypto" | "kraken" | "stacked" | "xapo" | "wirex" | "coincorner" | "binance";
 
 export const IMPORT_SOURCES: { value: ImportSource; label: string }[] = [
   { value: "easycrypto", label: "EasyCrypto (order history)" },
@@ -14,7 +16,15 @@ export const IMPORT_SOURCES: { value: ImportSource; label: string }[] = [
   { value: "stacked", label: "Stacked (transactions)" },
   { value: "xapo", label: "XAPO (BTC account statement)" },
   { value: "wirex", label: "Wirex (annual statement)" },
+  { value: "coincorner", label: "CoinCorner (transactions export)" },
 ];
+
+const IMPORT_SOURCE_SET = new Set<string>(IMPORT_SOURCES.map((s) => s.value));
+
+/** Type guard for a valid CSV import source. */
+export function isImportSource(value: unknown): value is ImportSource {
+  return typeof value === "string" && IMPORT_SOURCE_SET.has(value);
+}
 
 /** Decode an uploaded CSV, sniffing UTF-16 BOMs (Wirex exports are UTF-16). */
 export function decodeCsv(buffer: ArrayBuffer): string {
@@ -49,6 +59,7 @@ export function detectSource(content: string): ImportSource | null {
     if (lower.has("action taken") && lower.has("btc spot/fx")) return "xapo";
     if (lower.has("sent currency") && lower.has("received currency")) return "stacked";
     if (lower.has("from symbol") && lower.has("to symbol")) return "easycrypto";
+    if (lower.has("gross currency") && lower.has("net currency") && lower.has("detail")) return "coincorner";
     return null;
   } catch {
     return null;
@@ -67,5 +78,9 @@ export function parseCsv(source: ImportSource, content: string): ParseResult {
       return parseXapo(content);
     case "wirex":
       return parseWirex(content);
+    case "coincorner":
+      return parseCoinCorner(content);
+    default:
+      throw new Error(`${source} is not a CSV import source`);
   }
 }

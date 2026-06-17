@@ -13,9 +13,25 @@ import WarningBanner from "@/components/WarningBanner";
 
 export const dynamic = "force-dynamic";
 
+export async function generateMetadata({ params }: { params: Promise<{ year: string }> }) {
+  const { year } = await params;
+  return { title: `Tax Report FY${year}` };
+}
+
 const kindLabel: Record<string, string> = {
   interest: "Interest",
   cashback: "Cashback",
+};
+
+const platformLabel: Record<string, string> = {
+  easycrypto: "EasyCrypto",
+  kraken: "Kraken",
+  stacked: "Stacked",
+  xapo: "Xapo",
+  wirex: "Wirex",
+  binance: "Binance",
+  coincorner: "CoinCorner",
+  manual: "Manual",
 };
 
 export default async function ReportPage({ params }: { params: Promise<{ year: string }> }) {
@@ -26,6 +42,9 @@ export default async function ReportPage({ params }: { params: Promise<{ year: s
   const rows = loadAllTransactionsOrdered();
   const years = [...new Set(rows.map((r) => taxYearOf(r.timestamp)))].sort((a, b) => b - a);
 
+  // Disposal records don't carry the source; look it up from the transaction rows.
+  const sourceById = new Map(rows.map((r) => [r.id, r.source]));
+
   const start = taxYearStart(year);
   const end = taxYearEnd(year);
   const snapshotAt = end - 1; // state as at 31 March, 11:59:59.999pm NZ time
@@ -35,6 +54,39 @@ export default async function ReportPage({ params }: { params: Promise<{ year: s
   const totalGain = disposals.reduce((s, d) => s + d.gain, 0);
   const totalProceeds = disposals.reduce((s, d) => s + d.proceeds, 0);
   const totalCostBasis = disposals.reduce((s, d) => s + d.costBasis, 0);
+
+  // Total units sold per coin (cross-coin sums would be meaningless).
+  const unitsSoldByCoin = new Map<string, number>();
+  for (const d of disposals) {
+    unitsSoldByCoin.set(d.coin, (unitsSoldByCoin.get(d.coin) ?? 0) + d.units);
+  }
+  const unitsSold = [...unitsSoldByCoin.entries()].sort((a, b) => b[1] - a[1]);
+
+  // This year's disposals broken down by the platform each occurred on.
+  const platformAgg = new Map<
+    string,
+    { costBasis: number; proceeds: number; gain: number; sold: Map<string, number> }
+  >();
+  for (const d of disposals) {
+    const source = sourceById.get(d.txId) ?? "unknown";
+    const p =
+      platformAgg.get(source) ??
+      { costBasis: 0, proceeds: 0, gain: 0, sold: new Map<string, number>() };
+    p.costBasis += d.costBasis;
+    p.proceeds += d.proceeds;
+    p.gain += d.gain;
+    p.sold.set(d.coin, (p.sold.get(d.coin) ?? 0) + d.units);
+    platformAgg.set(source, p);
+  }
+  const platformRows = [...platformAgg.entries()]
+    .map(([source, p]) => ({
+      source,
+      sold: [...p.sold.entries()].sort((a, b) => b[1] - a[1]),
+      costBasis: p.costBasis,
+      proceeds: p.proceeds,
+      gain: p.gain,
+    }))
+    .sort((a, b) => b.proceeds - a.proceeds);
 
   // Crypto received as income (interest, cashback): taxable at market value on receipt
   const incomeRows = rows.filter(
@@ -66,7 +118,15 @@ export default async function ReportPage({ params }: { params: Promise<{ year: s
   return (
     <div>
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 print:hidden">
-        <h1 className="text-2xl font-semibold">Tax Report</h1>
+        <div className="flex items-baseline gap-3">
+          <h1 className="text-2xl font-semibold">Tax Report</h1>
+          <Link href="/report/summary" className="text-sm text-blue-400 underline">
+            All years
+          </Link>
+          <a href={`/report/${year}/export`} className="text-sm text-blue-400 underline">
+            Download CSV
+          </a>
+        </div>
         <div className="flex gap-2 text-sm">
           {years.map((y) => (
             <Link
@@ -133,6 +193,7 @@ export default async function ReportPage({ params }: { params: Promise<{ year: s
               <tr className="text-left text-zinc-400 border-b border-zinc-800">
                 <th className="px-3 py-2 font-medium">Date (NZ)</th>
                 <th className="px-3 py-2 font-medium">Coin</th>
+                <th className="px-3 py-2 font-medium">Platform</th>
                 <th className="px-3 py-2 font-medium text-right">Units</th>
                 <th className="px-3 py-2 font-medium text-right">Proceeds</th>
                 <th className="px-3 py-2 font-medium text-right">WAC</th>
@@ -149,6 +210,12 @@ export default async function ReportPage({ params }: { params: Promise<{ year: s
                     </Link>
                   </td>
                   <td className="px-3 py-1.5 font-medium">{d.coin}</td>
+                  <td className="px-3 py-1.5 text-zinc-400">
+                    {(() => {
+                      const s = sourceById.get(d.txId);
+                      return s ? platformLabel[s] ?? s : "—";
+                    })()}
+                  </td>
                   <td className="px-3 py-1.5 text-right tabular-nums">{fmtUnits(d.units)}</td>
                   <td className="px-3 py-1.5 text-right tabular-nums">{fmtNzd(d.proceeds)}</td>
                   <td className="px-3 py-1.5 text-right tabular-nums">{fmtNzd(d.wacAtSale)}</td>
@@ -160,8 +227,15 @@ export default async function ReportPage({ params }: { params: Promise<{ year: s
               ))}
             </tbody>
             <tfoot>
-              <tr className="border-t border-zinc-800 font-medium">
+              <tr className="border-t border-zinc-800 font-medium align-top">
                 <td className="px-3 py-2" colSpan={3}>Total</td>
+                <td className="px-3 py-2 text-right tabular-nums">
+                  {unitsSold.map(([coin, u]) => (
+                    <div key={coin} className="whitespace-nowrap">
+                      {fmtUnits(u)} {coin}
+                    </div>
+                  ))}
+                </td>
                 <td className="px-3 py-2 text-right tabular-nums">{fmtNzd(totalProceeds)}</td>
                 <td></td>
                 <td className="px-3 py-2 text-right tabular-nums">{fmtNzd(totalCostBasis)}</td>
@@ -198,6 +272,54 @@ export default async function ReportPage({ params }: { params: Promise<{ year: s
                 </tr>
               ))}
             </tbody>
+          </table>
+        )}
+      </section>
+
+      <section className="mb-10">
+        <h3 className="text-lg font-semibold mb-3">By platform</h3>
+        {platformRows.length === 0 ? (
+          <p className="text-sm text-zinc-400">No disposals in this tax year.</p>
+        ) : (
+          <table className="w-full bg-zinc-900 rounded-md border border-zinc-800 text-sm max-w-3xl">
+            <thead>
+              <tr className="text-left text-zinc-400 border-b border-zinc-800">
+                <th className="px-3 py-2 font-medium">Platform</th>
+                <th className="px-3 py-2 font-medium text-right">Sold</th>
+                <th className="px-3 py-2 font-medium text-right">Cost basis</th>
+                <th className="px-3 py-2 font-medium text-right">Proceeds</th>
+                <th className="px-3 py-2 font-medium text-right">Gain / loss</th>
+              </tr>
+            </thead>
+            <tbody>
+              {platformRows.map((p) => (
+                <tr key={p.source} className="border-b border-zinc-800/70 last:border-0 align-top">
+                  <td className="px-3 py-2 whitespace-nowrap">{platformLabel[p.source] ?? p.source}</td>
+                  <td className="px-3 py-2 text-right tabular-nums align-top">
+                    {p.sold.map(([coin, u]) => (
+                      <div key={coin} className="whitespace-nowrap">
+                        {fmtUnits(u)} <span className="text-zinc-400">{coin}</span>
+                      </div>
+                    ))}
+                  </td>
+                  <td className="px-3 py-2 text-right tabular-nums">{fmtNzd(p.costBasis)}</td>
+                  <td className="px-3 py-2 text-right tabular-nums">{fmtNzd(p.proceeds)}</td>
+                  <td className={`px-3 py-2 text-right tabular-nums font-medium ${p.gain >= 0 ? "text-emerald-400" : "text-red-400"}`}>
+                    {fmtNzdSigned(p.gain)}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+            <tfoot>
+              <tr className="border-t border-zinc-800 font-medium">
+                <td className="px-3 py-2" colSpan={2}>All platforms</td>
+                <td className="px-3 py-2 text-right tabular-nums">{fmtNzd(totalCostBasis)}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{fmtNzd(totalProceeds)}</td>
+                <td className={`px-3 py-2 text-right tabular-nums ${totalGain >= 0 ? "text-emerald-400" : "text-red-400"}`}>
+                  {fmtNzdSigned(totalGain)}
+                </td>
+              </tr>
+            </tfoot>
           </table>
         )}
       </section>

@@ -1,6 +1,7 @@
 import type {
   Disposal,
   Holding,
+  LedgerEntry,
   LedgerResult,
   LedgerWarning,
   NormalizedTx,
@@ -34,6 +35,7 @@ export function computeLedger(
 
   const pools = new Map<string, Pool>();
   const disposals: Disposal[] = [];
+  const entries: LedgerEntry[] = [];
   const warnings: LedgerWarning[] = [];
   const snapshots = new Map<number, Map<string, Holding>>();
   const pendingSnapshots = [...snapshotAts].sort((a, b) => a - b);
@@ -54,15 +56,54 @@ export function computeLedger(
         coin: tx.coin,
         timestamp: tx.timestamp,
       });
+      const pool = pools.get(tx.coin) ?? { units: 0, totalCost: 0 };
+      entries.push({
+        txId: tx.id,
+        timestamp: tx.timestamp,
+        type: tx.type,
+        coin: tx.coin,
+        units: tx.units,
+        nzdValue: null,
+        feeNzd: tx.feeNzd,
+        excluded: true,
+        unitsBefore: pool.units,
+        costBefore: pool.totalCost,
+        wacBefore: pool.units > 0 ? pool.totalCost / pool.units : 0,
+        unitsAfter: pool.units,
+        costAfter: pool.totalCost,
+        wacAfter: pool.units > 0 ? pool.totalCost / pool.units : 0,
+      });
       continue;
     }
 
     const pool = pools.get(tx.coin) ?? { units: 0, totalCost: 0 };
     pools.set(tx.coin, pool);
+    const unitsBefore = pool.units;
+    const costBefore = pool.totalCost;
+    const wacBefore = pool.units > 0 ? pool.totalCost / pool.units : 0;
+
+    const entry: LedgerEntry = {
+      txId: tx.id,
+      timestamp: tx.timestamp,
+      type: tx.type,
+      coin: tx.coin,
+      units: tx.units,
+      nzdValue: tx.nzdValue,
+      feeNzd: tx.feeNzd,
+      excluded: false,
+      unitsBefore,
+      costBefore,
+      wacBefore,
+      unitsAfter: unitsBefore,
+      costAfter: costBefore,
+      wacAfter: wacBefore,
+    };
 
     if (tx.type === "buy") {
-      pool.totalCost += tx.nzdValue + tx.feeNzd;
+      const costAdded = tx.nzdValue + tx.feeNzd;
+      pool.totalCost += costAdded;
       pool.units += tx.units;
+      entry.costAdded = costAdded;
     } else {
       if (tx.units > pool.units + 1e-12) {
         warnings.push({
@@ -94,12 +135,21 @@ export function computeLedger(
         pool.units = 0;
         pool.totalCost = 0;
       }
+      entry.wacAtSale = wac;
+      entry.proceeds = proceeds;
+      entry.costBasis = costBasis;
+      entry.gain = proceeds - costBasis;
     }
+
+    entry.unitsAfter = pool.units;
+    entry.costAfter = pool.totalCost;
+    entry.wacAfter = pool.units > 0 ? pool.totalCost / pool.units : 0;
+    entries.push(entry);
   }
 
   takeSnapshotsBefore(Infinity);
 
-  return { disposals, holdings: holdingsFrom(pools), snapshots, warnings };
+  return { disposals, holdings: holdingsFrom(pools), snapshots, entries, warnings };
 }
 
 function sellFirst(tx: NormalizedTx): number {

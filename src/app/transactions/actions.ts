@@ -184,6 +184,46 @@ export async function createOpeningPosition(
   redirect("/transactions");
 }
 
+export async function updateOpeningPosition(
+  id: number,
+  _prev: TxFormState,
+  formData: FormData
+): Promise<TxFormState> {
+  const parsed = openingSchema.safeParse({
+    date: formData.get("date"),
+    coin: formData.get("coin"),
+    units: formData.get("units"),
+    costBasis: formData.get("costBasis") ?? "",
+  });
+  if (!parsed.success) {
+    return { error: parsed.error.issues.map((i) => i.message).join("; ") };
+  }
+  const v = parsed.data;
+  const existing = db.select().from(transactions).where(eq(transactions.id, id)).get();
+  if (!existing) return { error: "Opening position not found" };
+
+  db.update(transactions)
+    .set({
+      timestamp: nzLocalToUtc(`${v.date}T00:00`),
+      coin: v.coin,
+      units: v.units,
+      nzdValue: v.costBasis,
+      // A blank cost basis re-queues a market-price fetch; otherwise it's a manual value.
+      nzdValueSource: v.costBasis == null ? "pending" : "manual",
+      notes: `Opening position as at ${v.date}`,
+    })
+    .where(eq(transactions.id, id))
+    .run();
+
+  if (v.costBasis == null) {
+    resolvePendingPrices().catch(() => {});
+  }
+
+  revalidatePath("/");
+  revalidatePath("/transactions");
+  redirect("/transactions");
+}
+
 export async function updateTransaction(
   id: number,
   _prev: TxFormState,

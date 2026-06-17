@@ -5,6 +5,10 @@ import WarningBanner from "@/components/WarningBanner";
 
 export const dynamic = "force-dynamic";
 
+// Root page shares the layout's segment, so the title template isn't applied
+// here — set the full title explicitly to match the other pages' format.
+export const metadata = { title: { absolute: "Holdings - Crypto Tax NZ" } };
+
 export default function Dashboard() {
   const txCount = loadAllTransactionsOrdered().length;
   const ledger = getLedger();

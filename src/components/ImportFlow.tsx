@@ -171,6 +171,7 @@ export default function ImportFlow() {
           <option value="stacked">Stacked (transactions)</option>
           <option value="xapo">XAPO (BTC account statement)</option>
           <option value="wirex">Wirex (annual statement)</option>
+          <option value="coincorner">CoinCorner (transactions export)</option>
         </select>
       </div>
       <button

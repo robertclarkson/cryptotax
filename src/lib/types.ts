@@ -1,5 +1,13 @@
 export type TxType = "buy" | "sell";
-export type TxSource = "easycrypto" | "kraken" | "stacked" | "xapo" | "wirex" | "manual";
+export type TxSource =
+  | "easycrypto"
+  | "kraken"
+  | "stacked"
+  | "xapo"
+  | "wirex"
+  | "binance"
+  | "coincorner"
+  | "manual";
 export type NzdValueSource = "csv" | "coingecko" | "manual" | "pending";
 export type TxKind = "trade" | "spend" | "interest" | "cashback" | "opening";
 
@@ -38,10 +46,43 @@ export type LedgerWarning =
   | { kind: "oversell"; txId: number; coin: string; unitsSold: number; unitsHeld: number; timestamp: number }
   | { kind: "unresolved-price"; txId: number; coin: string; timestamp: number };
 
+/**
+ * Per-transaction trace of the running WAC pool — the "working" behind every
+ * number, in processing order. One entry per transaction (including ones
+ * excluded for an unresolved price, flagged via `excluded`).
+ */
+export interface LedgerEntry {
+  txId: number;
+  timestamp: number;
+  type: TxType;
+  coin: string;
+  units: number;
+  nzdValue: number | null; // excl. fee
+  feeNzd: number;
+  excluded: boolean; // true when nzdValue is null (left out of the pool)
+  // pool state for this coin immediately before the transaction
+  unitsBefore: number;
+  costBefore: number;
+  wacBefore: number;
+  // buy: amount added to the cost pool (nzdValue + fee)
+  costAdded?: number;
+  // sell: the disposal working
+  wacAtSale?: number;
+  costBasis?: number;
+  proceeds?: number;
+  gain?: number;
+  // pool state immediately after
+  unitsAfter: number;
+  costAfter: number;
+  wacAfter: number;
+}
+
 export interface LedgerResult {
   disposals: Disposal[];
   holdings: Map<string, Holding>;
   /** Holdings snapshots captured at each requested timestamp (state after all txs <= t). */
   snapshots: Map<number, Map<string, Holding>>;
+  /** Per-transaction running-WAC trace in processing order (the working). */
+  entries: LedgerEntry[];
   warnings: LedgerWarning[];
 }

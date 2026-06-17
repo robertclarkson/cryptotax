@@ -8,6 +8,8 @@ import ConfirmButton from "@/components/ConfirmButton";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Import History" };
+
 export default function BatchesPage() {
   const batches = db.select().from(importBatches).orderBy(desc(importBatches.importedAt)).all();
 

@@ -1,13 +1,16 @@
 import Link from "next/link";
-import { desc } from "drizzle-orm";
+import { asc } from "drizzle-orm";
 import { db } from "@/db";
 import { transactions } from "@/db/schema";
-import { fmtNzd, fmtUnits } from "@/lib/format";
+import { fmtNzd, fmtNzdSigned, fmtUnits } from "@/lib/format";
 import { formatNzDateTime, taxYearOf } from "@/lib/taxYear";
+import { getLedger } from "@/lib/ledger";
 import { deleteTransaction } from "./actions";
 import ConfirmButton from "@/components/ConfirmButton";
 
 export const dynamic = "force-dynamic";
+
+export const metadata = { title: "Transactions" };
 
 const sourceBadge: Record<string, string> = {
   csv: "bg-zinc-800 text-zinc-300",
@@ -22,7 +25,10 @@ export default async function TransactionsPage({
   searchParams: Promise<{ coin?: string; type?: string; source?: string; year?: string }>;
 }) {
   const params = await searchParams;
-  let rows = db.select().from(transactions).orderBy(desc(transactions.timestamp), desc(transactions.id)).all();
+  let rows = db.select().from(transactions).orderBy(asc(transactions.timestamp), asc(transactions.id)).all();
+
+  // Per-transaction running-WAC working, straight from the ledger engine.
+  const entryById = new Map(getLedger().entries.map((e) => [e.txId, e]));
 
   const coins = [...new Set(rows.map((r) => r.coin))].sort();
   const years = [...new Set(rows.map((r) => taxYearOf(r.timestamp)))].sort((a, b) => b - a);
@@ -33,8 +39,10 @@ export default async function TransactionsPage({
   if (params.year) rows = rows.filter((r) => taxYearOf(r.timestamp) === Number(params.year));
 
   return (
-    <div>
-      <div className="mb-6 flex items-center justify-between">
+    // Break out of the centered container so the wide working-table fits.
+    <div className="mx-[calc(50%-50vw)] w-screen px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-7xl">
+      <div className="mb-2 flex items-center justify-between">
         <h1 className="text-2xl font-semibold">Transactions</h1>
         <div className="flex items-center gap-4">
           <Link href="/transactions/opening" className="text-sm text-blue-400 underline">
@@ -48,6 +56,11 @@ export default async function TransactionsPage({
           </Link>
         </div>
       </div>
+      <p className="mb-6 max-w-3xl text-sm text-zinc-400">
+        The right-hand columns show the weighted-average-cost working per coin. The WAC moves only on
+        acquisitions (buys, and interest/cashback received) — a sell removes units at the current WAC, so
+        it leaves the average unchanged. Filter by a single coin to read its running WAC cleanly.
+      </p>
 
       <form method="get" className="mb-4 flex flex-wrap gap-3 text-sm">
         <select name="coin" defaultValue={params.coin ?? ""} className="rounded-md border border-zinc-700 px-2 py-1.5 bg-zinc-800">
@@ -68,6 +81,8 @@ export default async function TransactionsPage({
           <option value="stacked">Stacked</option>
           <option value="xapo">XAPO</option>
           <option value="wirex">Wirex</option>
+          <option value="binance">Binance</option>
+          <option value="coincorner">CoinCorner</option>
           <option value="manual">Manual</option>
         </select>
         <select name="year" defaultValue={params.year ?? ""} className="rounded-md border border-zinc-700 px-2 py-1.5 bg-zinc-800">
@@ -82,6 +97,7 @@ export default async function TransactionsPage({
         )}
       </form>
 
+      <div className="overflow-x-auto">
       <table className="w-full bg-zinc-900 rounded-md border border-zinc-800 text-sm">
         <thead>
           <tr className="text-left text-zinc-400 border-b border-zinc-800">
@@ -91,7 +107,12 @@ export default async function TransactionsPage({
             <th className="px-3 py-2 font-medium text-right">Units</th>
             <th className="px-3 py-2 font-medium text-right">NZD value</th>
             <th className="px-3 py-2 font-medium text-right">Fee</th>
-            <th className="px-3 py-2 font-medium">Value source</th>
+            <th className="px-3 py-2 font-medium text-right border-l border-zinc-800">WAC before</th>
+            <th className="px-3 py-2 font-medium text-right">Cost basis</th>
+            <th className="px-3 py-2 font-medium text-right">Gain / loss</th>
+            <th className="px-3 py-2 font-medium text-right">Held after</th>
+            <th className="px-3 py-2 font-medium text-right">WAC after</th>
+            <th className="px-3 py-2 font-medium border-l border-zinc-800">Source</th>
             <th className="px-3 py-2 font-medium">From</th>
             <th className="px-3 py-2 font-medium"></th>
           </tr>
@@ -119,7 +140,32 @@ export default async function TransactionsPage({
                 {r.nzdValue == null ? <span className="text-amber-400">pending</span> : fmtNzd(r.nzdValue)}
               </td>
               <td className="px-3 py-2 text-right tabular-nums">{fmtNzd(r.feeNzd)}</td>
-              <td className="px-3 py-2">
+              {(() => {
+                const e = entryById.get(r.id);
+                if (!e || e.excluded) {
+                  return (
+                    <>
+                      <td className="px-3 py-2 text-right tabular-nums text-zinc-600 border-l border-zinc-800/70">—</td>
+                      <td className="px-3 py-2 text-right tabular-nums text-zinc-600">—</td>
+                      <td className="px-3 py-2 text-right tabular-nums text-zinc-600">—</td>
+                      <td className="px-3 py-2 text-right tabular-nums text-zinc-600">—</td>
+                      <td className="px-3 py-2 text-right tabular-nums text-zinc-600">—</td>
+                    </>
+                  );
+                }
+                return (
+                  <>
+                    <td className="px-3 py-2 text-right tabular-nums text-zinc-400 border-l border-zinc-800/70">{fmtNzd(e.wacBefore)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums text-zinc-400">{e.costBasis != null ? fmtNzd(e.costBasis) : ""}</td>
+                    <td className={`px-3 py-2 text-right tabular-nums ${e.gain != null ? (e.gain >= 0 ? "text-emerald-400" : "text-red-400") : ""}`}>
+                      {e.gain != null ? fmtNzdSigned(e.gain) : ""}
+                    </td>
+                    <td className={`px-3 py-2 text-right tabular-nums ${e.unitsAfter < 0 ? "text-red-400" : ""}`}>{fmtUnits(e.unitsAfter)}</td>
+                    <td className="px-3 py-2 text-right tabular-nums font-medium">{fmtNzd(e.wacAfter)}</td>
+                  </>
+                );
+              })()}
+              <td className="px-3 py-2 border-l border-zinc-800/70">
                 <span className={`rounded px-1.5 py-0.5 text-xs ${sourceBadge[r.nzdValueSource]}`}>
                   {r.nzdValueSource}
                 </span>
@@ -146,13 +192,15 @@ export default async function TransactionsPage({
           ))}
           {rows.length === 0 && (
             <tr>
-              <td colSpan={9} className="px-4 py-6 text-center text-zinc-400">
+              <td colSpan={14} className="px-4 py-6 text-center text-zinc-400">
                 No transactions match.
               </td>
             </tr>
           )}
         </tbody>
       </table>
+      </div>
+      </div>
     </div>
   );
 }

@@ -4,7 +4,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { importBatches, transactions } from "@/db/schema";
-import { decodeCsv, detectSource, parseCsv, type ImportSource } from "@/lib/importers";
+import { decodeCsv, detectSource, isImportSource, parseCsv, type ImportSource } from "@/lib/importers";
 import { findExistingRowIds, insertParsedLegs } from "@/lib/importers/insert";
 import type { ParsedLeg, RowError } from "@/lib/importers/types";
 import { applyCachedPrices, resolvePendingPrices } from "@/lib/prices/resolve";
@@ -43,11 +43,8 @@ export async function parseUpload(_prev: ImportState, formData: FormData): Promi
   }
   const content = decodeCsv(await file.arrayBuffer());
 
-  const explicit = formData.get("source") as string;
-  const validSources: ImportSource[] = ["easycrypto", "kraken", "stacked", "xapo", "wirex"];
-  const source = validSources.includes(explicit as ImportSource)
-    ? (explicit as ImportSource)
-    : detectSource(content);
+  const explicit = formData.get("source");
+  const source = isImportSource(explicit) ? explicit : detectSource(content);
   if (!source) {
     return {
       step: "upload",
@@ -76,10 +73,10 @@ export async function parseUpload(_prev: ImportState, formData: FormData): Promi
 }
 
 export async function confirmImport(_prev: ImportState, formData: FormData): Promise<ImportState> {
-  const source = formData.get("source") as ImportSource | null;
+  const source = formData.get("source");
   const filename = formData.get("filename") as string | null;
   const content = formData.get("content") as string | null;
-  if (!source || !content || !filename || (source !== "easycrypto" && source !== "kraken")) {
+  if (!isImportSource(source) || !content || !filename) {
     return { step: "upload", error: "Nothing to confirm — upload a file first" };
   }
 

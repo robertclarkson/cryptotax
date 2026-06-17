@@ -33,7 +33,7 @@ export const transactions = sqliteTable(
     rawFeeValue: real("raw_fee_value"),
     rawFeeCurrency: text("raw_fee_currency"),
     source: text("source", {
-      enum: ["easycrypto", "kraken", "stacked", "xapo", "wirex", "manual"],
+      enum: ["easycrypto", "kraken", "stacked", "xapo", "wirex", "binance", "coincorner", "manual"],
     }).notNull(),
     // 'trade' = exchange buy/sell; 'spend' = card/ATM/fee disposal;
     // 'interest'/'cashback' = income — acquisition at market value, reported as taxable income;

@@ -7,6 +7,7 @@ import { parseKraken } from "@/lib/importers/kraken";
 import { parseStacked } from "@/lib/importers/stacked";
 import { parseXapo } from "@/lib/importers/xapo";
 import { parseWirex } from "@/lib/importers/wirex";
+import { parseCoinCorner } from "@/lib/importers/coincorner";
 import { detectSource } from "@/lib/importers";
 import { splitKrakenPair } from "@/lib/importers/columnMaps";
 
@@ -184,6 +185,43 @@ describe("parseWirex", () => {
   });
 });
 
+describe("parseCoinCorner", () => {
+  const result = parseCoinCorner(fixture("coincorner-sample.csv"));
+
+  it("imports only Trade rows, skipping fiat movements", () => {
+    expect(result.errors).toEqual([]);
+    expect(result.legs).toHaveLength(2); // 1 sell + 1 buy; deposit/withdrawal/receive skipped
+    expect(result.skipped).toHaveLength(3);
+  });
+
+  it("maps a GBP sell with gross proceeds and fee left pending for FX", () => {
+    const sell = result.legs.find((l) => l.type === "sell")!;
+    expect(sell).toMatchObject({
+      type: "sell", coin: "BTC", units: 0.01063135, nzdValue: null, nzdValueSource: "pending",
+      rawValue: 904.78, rawCurrency: "GBP", rawFeeValue: 2.71, rawFeeCurrency: "GBP",
+    });
+    // proceeds excl. fee = Gross; net check 904.78 - 2.71 = 902.07
+    expect(sell.rawValue! - sell.rawFeeValue!).toBeCloseTo(902.07, 2);
+  });
+
+  it("maps a GBP buy using |Net| as the value excl. fee", () => {
+    const buy = result.legs.find((l) => l.type === "buy")!;
+    expect(buy).toMatchObject({
+      type: "buy", coin: "BTC", units: 0.05190275, rawValue: 997, rawCurrency: "GBP",
+      rawFeeValue: 3, rawFeeCurrency: "GBP",
+    });
+    // cost incl. fee = |Gross|; 997 + 3 = 1000
+    expect(buy.rawValue! + buy.rawFeeValue!).toBeCloseTo(1000, 2);
+  });
+
+  it("parses M/D/YYYY h:mm:ss AM/PM as UTC", () => {
+    const sell = result.legs.find((l) => l.type === "sell")!;
+    expect(sell.timestamp).toBe(Date.parse("2025-10-28T07:22:57Z"));
+    const buy = result.legs.find((l) => l.type === "buy")!;
+    expect(buy.timestamp).toBe(Date.parse("2023-02-06T21:30:22Z")); // 9:30:22 PM
+  });
+});
+
 describe("detectSource", () => {
   it("detects each exchange from headers", () => {
     expect(detectSource(fixture("easycrypto-sample.csv"))).toBe("easycrypto");
@@ -191,5 +229,6 @@ describe("detectSource", () => {
     expect(detectSource(fixture("stacked-sample.csv"))).toBe("stacked");
     expect(detectSource(fixture("xapo-sample.csv"))).toBe("xapo");
     expect(detectSource(fixture("wirex-sample.csv"))).toBe("wirex");
+    expect(detectSource(fixture("coincorner-sample.csv"))).toBe("coincorner");
   });
 });

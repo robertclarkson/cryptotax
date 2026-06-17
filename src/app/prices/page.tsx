@@ -9,6 +9,8 @@ import { isPriceResolveRunning } from "@/lib/prices/resolve";
 
 export const dynamic = "force-dynamic";
 
+export const metadata = { title: "Prices" };
+
 export default function PricesPage() {
   const resolving = isPriceResolveRunning();
   const pending = db

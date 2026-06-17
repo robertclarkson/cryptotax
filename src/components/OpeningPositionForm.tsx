@@ -7,8 +7,23 @@ const inputCls =
   "w-full rounded-md border border-zinc-700 bg-zinc-800 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500";
 const labelCls = "block text-sm font-medium text-zinc-300 mb-1";
 
-export default function OpeningPositionForm() {
-  const [state, formAction, pending] = useActionState(createOpeningPosition, {} as TxFormState);
+export interface OpeningFormValues {
+  date: string; // YYYY-MM-DD (NZ)
+  coin: string;
+  units: string;
+  costBasis: string;
+}
+
+export default function OpeningPositionForm({
+  action = createOpeningPosition,
+  initial,
+  submitLabel = "Add starting position",
+}: {
+  action?: (prev: TxFormState, formData: FormData) => Promise<TxFormState>;
+  initial?: Partial<OpeningFormValues>;
+  submitLabel?: string;
+}) {
+  const [state, formAction, pending] = useActionState(action, {} as TxFormState);
 
   return (
     <form action={formAction} className="max-w-lg space-y-4">
@@ -23,7 +38,14 @@ export default function OpeningPositionForm() {
           <label className={labelCls} htmlFor="date">
             As at date (NZ)
           </label>
-          <input id="date" name="date" type="date" required className={inputCls} />
+          <input
+            id="date"
+            name="date"
+            type="date"
+            required
+            defaultValue={initial?.date}
+            className={inputCls}
+          />
           <p className="mt-1 text-xs text-zinc-400">
             Entered at midnight NZ time, before any trades that day.
           </p>
@@ -32,7 +54,14 @@ export default function OpeningPositionForm() {
           <label className={labelCls} htmlFor="coin">
             Coin (ticker)
           </label>
-          <input id="coin" name="coin" required placeholder="BTC" className={inputCls + " uppercase"} />
+          <input
+            id="coin"
+            name="coin"
+            required
+            placeholder="BTC"
+            defaultValue={initial?.coin}
+            className={inputCls + " uppercase"}
+          />
         </div>
       </div>
 
@@ -41,7 +70,16 @@ export default function OpeningPositionForm() {
           <label className={labelCls} htmlFor="units">
             Units held
           </label>
-          <input id="units" name="units" type="number" step="any" min="0" required className={inputCls} />
+          <input
+            id="units"
+            name="units"
+            type="number"
+            step="any"
+            min="0"
+            required
+            defaultValue={initial?.units}
+            className={inputCls}
+          />
         </div>
         <div>
           <label className={labelCls} htmlFor="costBasis">
@@ -54,6 +92,7 @@ export default function OpeningPositionForm() {
             step="any"
             min="0"
             placeholder="blank = market value at that date"
+            defaultValue={initial?.costBasis}
             className={inputCls}
           />
         </div>
@@ -76,7 +115,7 @@ export default function OpeningPositionForm() {
         disabled={pending}
         className="rounded-md bg-zinc-100 px-4 py-2 text-sm font-medium text-zinc-900 hover:bg-white disabled:opacity-50"
       >
-        {pending ? "Saving…" : "Add starting position"}
+        {pending ? "Saving…" : submitLabel}
       </button>
     </form>
   );

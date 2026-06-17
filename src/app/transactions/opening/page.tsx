@@ -1,5 +1,7 @@
 import OpeningPositionForm from "@/components/OpeningPositionForm";
 
+export const metadata = { title: "Starting Position" };
+
 export default function OpeningPositionPage() {
   return (
     <div>

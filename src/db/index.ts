@@ -39,6 +39,8 @@ const SEED_COIN_MAP: Record<string, string> = {
   DASH: "dash",
   ZEC: "zcash",
   WXT: "wirex",
+  BNB: "binancecoin",
+  BUSD: "binance-usd",
 };
 
 function createDb() {

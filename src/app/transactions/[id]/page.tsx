@@ -9,6 +9,11 @@ import { formatNzDateTime, taxYearOf } from "@/lib/taxYear";
 
 export const dynamic = "force-dynamic";
 
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
+  const { id } = await params;
+  return { title: `Transaction #${id}` };
+}
+
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex justify-between border-b border-zinc-800/70 px-4 py-2 last:border-0">

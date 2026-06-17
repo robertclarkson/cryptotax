@@ -2,6 +2,8 @@ import Link from "next/link";
 import TxForm from "@/components/TxForm";
 import { createTransaction } from "../actions";
 
+export const metadata = { title: "Add Transaction" };
+
 export default function NewTransactionPage() {
   return (
     <div>

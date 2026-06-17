@@ -11,10 +11,19 @@ const fxCache = new Map<string, number>(); // date -> USD->NZD rate (in-process)
  * midnight) x frankfurter.dev ECB USD->NZD rate for the same date. Covers
  * majors (BTC, ETH, ...) without any API-key signup.
  */
+// USD-pegged stablecoins have no USD market on Binance — priced at exactly $1.
+// Fine for fee conversion and counterpart values; off by <1% outside depeg events.
+const USD_PEGGED = new Set(["USDT", "USDC", "BUSD", "TUSD", "FDUSD", "DAI"]);
+
 export async function fetchHistoricalPriceBinance(
   ticker: string,
   date: string
 ): Promise<HistoricalPrice> {
+  if (USD_PEGGED.has(ticker.toUpperCase())) {
+    const rate = await usdToNzdRate(date);
+    return { usd: 1, nzd: rate };
+  }
+
   const wait = lastFetchAt + THROTTLE_MS - Date.now();
   if (wait > 0) await sleep(wait);
   lastFetchAt = Date.now();
